@@ -32,8 +32,18 @@ def load_photos(folder, W, H, scale=2):
     out = []
     for f in files:
         im = ImageOps.exif_transpose(Image.open(f)).convert("RGB")
-        # keep extra resolution so the start of each zoom stays sharp
-        out.append(ImageOps.fit(im, (W * scale, H * scale), Image.LANCZOS))
+        size = (W * scale, H * scale)  # extra resolution keeps the zoom start sharp
+        ratio = (im.width / im.height) / (W / H)
+        if ratio > 1.3 or ratio < 1 / 1.3:
+            # shape is very different from the frame (e.g. a landscape photo in a
+            # vertical video): show it whole over a blurred copy of itself
+            bg = ImageOps.fit(im, (size[0] // 8, size[1] // 8)).filter(ImageFilter.GaussianBlur(6))
+            bg = bg.resize(size, Image.BICUBIC)
+            fg = ImageOps.contain(im, size, Image.LANCZOS)
+            bg.paste(fg, ((size[0] - fg.width) // 2, (size[1] - fg.height) // 2))
+            out.append(bg)
+        else:
+            out.append(ImageOps.fit(im, size, Image.LANCZOS))
     return files, out
 
 
